@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet-search.css">
+        <link rel="stylesheet" href="css/filter.css">
+<link rel="stylesheet" href="css/nouislider.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        </style>
+        <title></title>
+    </head>
+    <body>
+        <div id="map">
+        </div>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/multi-style-layer.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="js/proj4.js"></script>
+        <script src="js/proj4leaflet.js"></script>
+        <script src="js/leaflet-search.js"></script>
+        <script src="js/tailDT.js"></script>
+<script src="js/nouislider.min.js"></script>
+<script src="js/wNumb.js"></script>
+        <script src="data/Avgyearlyincome_2.js"></script>
+        <script src="data/Pihlajisto_6.js"></script>
+        <script>
+        var highlightLayer;
+        function highlightFeature(e) {
+            highlightLayer = e.target;
+
+            if (e.target.feature.geometry.type === 'LineString' || e.target.feature.geometry.type === 'MultiLineString') {
+              highlightLayer.setStyle({
+                color: 'rgba(255, 255, 0, 1.00)',
+              });
+            } else {
+              highlightLayer.setStyle({
+                fillColor: 'rgba(255, 255, 0, 1.00)',
+                fillOpacity: 1
+              });
+            }
+            highlightLayer.openPopup();
+        }
+        var crs = new L.Proj.CRS('EPSG:3879', '+proj=tmerc +lat_0=0 +lon_0=25 +k=1 +x_0=25500000 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs', {
+            resolutions: [2800, 1400, 700, 350, 175, 84, 42, 21, 11.2, 5.6, 2.8, 1.4, 0.7, 0.35, 0.14, 0.07],
+        });
+        var map = L.map('map', {
+            crs: crs,
+            continuousWorld: false,
+            worldCopyJump: false, 
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[60.028861530326026,24.809694989757666],[60.43269002259781,25.261838276985404]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/qgis2web/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        function pop_Land_0(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                    if (typeof layer.closePopup == 'function') {
+                        layer.closePopup();
+                    } else {
+                        layer.eachLayer(function(feature){
+                            feature.closePopup()
+                        });
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        var pattern_Land_0_0 = new L.StripePattern({
+            weight: 0.3,
+            spaceWeight: 2.0,
+            color: '#b8b8b8',
+            opacity: 1.0,
+            spaceOpacity: 0,
+            angle: 225
+        });
+        pattern_Land_0_0.addTo(map);
+        function style_Land_0_0() {
+            return {
+                pane: 'pane_Land_0',
+                stroke: false,
+                fillOpacity: 1,
+                fillPattern: pattern_Land_0_0,
+                interactive: false,
+            }
+        }
+        function style_Land_0_1() {
+            return {
+                pane: 'pane_Land_0',
+                opacity: 1,
+                color: 'rgba(184,184,184,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: false,
+            }
+        }
+        map.createPane('pane_Land_0');
+        map.getPane('pane_Land_0').style.zIndex = 400;
+        map.getPane('pane_Land_0').style['mix-blend-mode'] = 'normal';
+        var layer_Land_0 = L.geoJson.multiStyle(null, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_Land_0',
+            layerName: 'layer_Land_0',
+            styles: [style_Land_0_0,style_Land_0_1,],
+            pane: 'pane_Land_0',
+            onEachFeature: pop_Land_0
+        });
+        function getLand_0Json(geojson) {
+            layer_Land_0.addData(geojson);
+        };
+        bounds_group.addLayer(layer_Land_0);
+        map.addLayer(layer_Land_0);
+        function pop_Foreignlanguagespeakers_1(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                    if (typeof layer.closePopup == 'function') {
+                        layer.closePopup();
+                    } else {
+                        layer.eachLayer(function(feature){
+                            feature.closePopup()
+                        });
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Name</th>\
+                        <td>' + (feature.properties['nimi'] !== null ? autolinker.link(String(feature.properties['nimi']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Residents</th>\
+                        <td>' + (feature.properties['vr_vakiy'] !== null ? autolinker.link(String(feature.properties['vr_vakiy']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Native finnish language speakers</th>\
+                        <td>' + (feature.properties['vr_kiel_su_sa'] !== null ? autolinker.link(String(feature.properties['vr_kiel_su_sa']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Foreign language speakers</th>\
+                        <td>' + (feature.properties['vr_kiel_vier'] !== null ? autolinker.link(String(feature.properties['vr_kiel_vier']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Foreignlanguagespeakers_1_0(feature) {
+            if (feature.properties['vr_kiel_vier'] >= 0.000000 && feature.properties['vr_kiel_vier'] <= 346.000000 ) {
+                return {
+                pane: 'pane_Foreignlanguagespeakers_1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.2235294117647059)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(255,202,213,1.0)',
+                interactive: true,
+            }
+            }
+            if (feature.properties['vr_kiel_vier'] >= 346.000000 && feature.properties['vr_kiel_vier'] <= 878.000000 ) {
+                return {
+                pane: 'pane_Foreignlanguagespeakers_1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.2235294117647059)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(235,152,160,1.0)',
+                interactive: true,
+            }
+            }
+            if (feature.properties['vr_kiel_vier'] >= 878.000000 && feature.properties['vr_kiel_vier'] <= 1786.000000 ) {
+                return {
+                pane: 'pane_Foreignlanguagespeakers_1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.2235294117647059)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(215,101,107,1.0)',
+                interactive: true,
+            }
+            }
+            if (feature.properties['vr_kiel_vier'] >= 1786.000000 && feature.properties['vr_kiel_vier'] <= 3521.000000 ) {
+                return {
+                pane: 'pane_Foreignlanguagespeakers_1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.2235294117647059)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(194,50,53,1.0)',
+                interactive: true,
+            }
+            }
+            if (feature.properties['vr_kiel_vier'] >= 3521.000000 && feature.properties['vr_kiel_vier'] <= 6880.000000 ) {
+                return {
+                pane: 'pane_Foreignlanguagespeakers_1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.2235294117647059)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(174,0,0,1.0)',
+                interactive: true,
+            }
+            }
+        }
+        map.createPane('pane_Foreignlanguagespeakers_1');
+        map.getPane('pane_Foreignlanguagespeakers_1').style.zIndex = 401;
+        map.getPane('pane_Foreignlanguagespeakers_1').style['mix-blend-mode'] = 'normal';
+        var layer_Foreignlanguagespeakers_1 = L.geoJson(null, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Foreignlanguagespeakers_1',
+            layerName: 'layer_Foreignlanguagespeakers_1',
+            style: style_Foreignlanguagespeakers_1_0,
+            pane: 'pane_Foreignlanguagespeakers_1',
+            onEachFeature: pop_Foreignlanguagespeakers_1
+        });
+        function getForeignlanguagespeakers_1Json(geojson) {
+            layer_Foreignlanguagespeakers_1.addData(geojson);
+        };
+        bounds_group.addLayer(layer_Foreignlanguagespeakers_1);
+        map.addLayer(layer_Foreignlanguagespeakers_1);
+        function pop_Avgyearlyincome_2(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                    if (typeof layer.closePopup == 'function') {
+                        layer.closePopup();
+                    } else {
+                        layer.eachLayer(function(feature){
+                            feature.closePopup()
+                        });
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Name</th>\
+                        <td>' + (feature.properties['nimi'] !== null ? autolinker.link(String(feature.properties['nimi']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Residents</th>\
+                        <td>' + (feature.properties['vr_vakiy'] !== null ? autolinker.link(String(feature.properties['vr_vakiy']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Average yearly income</th>\
+                        <td>' + (feature.properties['tu_kesk'] !== null ? autolinker.link(String(feature.properties['tu_kesk']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Median yearly income</th>\
+                        <td>' + (feature.properties['tu_med'] !== null ? autolinker.link(String(feature.properties['tu_med']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Avgyearlyincome_2_0() {
+            return {
+                pane: 'pane_Avgyearlyincome_2',
+                opacity: 1,
+                color: 'rgba(134,15,19,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(109,0,0,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Avgyearlyincome_2');
+        map.getPane('pane_Avgyearlyincome_2').style.zIndex = 402;
+        map.getPane('pane_Avgyearlyincome_2').style['mix-blend-mode'] = 'normal';
+        var layer_Avgyearlyincome_2 = new L.geoJson(json_Avgyearlyincome_2, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Avgyearlyincome_2',
+            layerName: 'layer_Avgyearlyincome_2',
+            pane: 'pane_Avgyearlyincome_2',
+            onEachFeature: pop_Avgyearlyincome_2,
+            style: style_Avgyearlyincome_2_0,
+        });
+        bounds_group.addLayer(layer_Avgyearlyincome_2);
+        map.addLayer(layer_Avgyearlyincome_2);
+        function pop_Land_3(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                    if (typeof layer.closePopup == 'function') {
+                        layer.closePopup();
+                    } else {
+                        layer.eachLayer(function(feature){
+                            feature.closePopup()
+                        });
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Land_3_0() {
+            return {
+                pane: 'pane_Land_3',
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(255,158,23,0.0)',
+                interactive: false,
+            }
+        }
+        map.createPane('pane_Land_3');
+        map.getPane('pane_Land_3').style.zIndex = 403;
+        map.getPane('pane_Land_3').style['mix-blend-mode'] = 'normal';
+        var layer_Land_3 = L.geoJson(null, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_Land_3',
+            layerName: 'layer_Land_3',
+            style: style_Land_3_0,
+            pane: 'pane_Land_3',
+            onEachFeature: pop_Land_3
+        });
+        function getLand_3Json(geojson) {
+            layer_Land_3.addData(geojson);
+        };
+        bounds_group.addLayer(layer_Land_3);
+        function pop_Sea_4(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                    if (typeof layer.closePopup == 'function') {
+                        layer.closePopup();
+                    } else {
+                        layer.eachLayer(function(feature){
+                            feature.closePopup()
+                        });
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Sea_4_0() {
+            return {
+                pane: 'pane_Sea_4',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(162,203,214,1.0)',
+                interactive: false,
+            }
+        }
+        map.createPane('pane_Sea_4');
+        map.getPane('pane_Sea_4').style.zIndex = 404;
+        map.getPane('pane_Sea_4').style['mix-blend-mode'] = 'normal';
+        var layer_Sea_4 = L.geoJson(null, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_Sea_4',
+            layerName: 'layer_Sea_4',
+            style: style_Sea_4_0,
+            pane: 'pane_Sea_4',
+            onEachFeature: pop_Sea_4
+        });
+        function getSea_4Json(geojson) {
+            layer_Sea_4.addData(geojson);
+        };
+        bounds_group.addLayer(layer_Sea_4);
+        map.addLayer(layer_Sea_4);
+        function pop_Water_5(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                    if (typeof layer.closePopup == 'function') {
+                        layer.closePopup();
+                    } else {
+                        layer.eachLayer(function(feature){
+                            feature.closePopup()
+                        });
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Water_5_0() {
+            return {
+                pane: 'pane_Water_5',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(162,203,214,1.0)',
+                interactive: false,
+            }
+        }
+        map.createPane('pane_Water_5');
+        map.getPane('pane_Water_5').style.zIndex = 405;
+        map.getPane('pane_Water_5').style['mix-blend-mode'] = 'normal';
+        var layer_Water_5 = L.geoJson(null, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_Water_5',
+            layerName: 'layer_Water_5',
+            style: style_Water_5_0,
+            pane: 'pane_Water_5',
+            onEachFeature: pop_Water_5
+        });
+        function getWater_5Json(geojson) {
+            layer_Water_5.addData(geojson);
+        };
+        bounds_group.addLayer(layer_Water_5);
+        map.addLayer(layer_Water_5);
+        function pop_Pihlajisto_6(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                    if (typeof layer.closePopup == 'function') {
+                        layer.closePopup();
+                    } else {
+                        layer.eachLayer(function(feature){
+                            feature.closePopup()
+                        });
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Name</th>\
+                        <td>' + (feature.properties['nimi'] !== null ? autolinker.link(String(feature.properties['nimi']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Residents</th>\
+                        <td>' + (feature.properties['vr_vakiy'] !== null ? autolinker.link(String(feature.properties['vr_vakiy']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Native finnish speakers</th>\
+                        <td>' + (feature.properties['vr_kiel_su'] !== null ? autolinker.link(String(feature.properties['vr_kiel_su']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Foreign language speakers</th>\
+                        <td>' + (feature.properties['vr_kiel_vi'] !== null ? autolinker.link(String(feature.properties['vr_kiel_vi']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Average yearly income</th>\
+                        <td>' + (feature.properties['tu_kesk'] !== null ? autolinker.link(String(feature.properties['tu_kesk']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Median yearly income</th>\
+                        <td>' + (feature.properties['tu_med'] !== null ? autolinker.link(String(feature.properties['tu_med']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Pihlajisto_6_0() {
+            return {
+                pane: 'pane_Pihlajisto_6',
+                opacity: 1,
+                color: 'rgba(45,84,224,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 4.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(114,155,111,0.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Pihlajisto_6');
+        map.getPane('pane_Pihlajisto_6').style.zIndex = 406;
+        map.getPane('pane_Pihlajisto_6').style['mix-blend-mode'] = 'normal';
+        var layer_Pihlajisto_6 = new L.geoJson(json_Pihlajisto_6, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Pihlajisto_6',
+            layerName: 'layer_Pihlajisto_6',
+            pane: 'pane_Pihlajisto_6',
+            onEachFeature: pop_Pihlajisto_6,
+            style: style_Pihlajisto_6_0,
+        });
+        bounds_group.addLayer(layer_Pihlajisto_6);
+        map.addLayer(layer_Pihlajisto_6);
+        var overlaysTree = [
+            {label: '<img src="legend/Pihlajisto_6.png" /> Pihlajisto', layer: layer_Pihlajisto_6},
+            {label: '<img src="legend/Water_5.png" /> Water ', layer: layer_Water_5},
+            {label: '<img src="legend/Sea_4.png" /> Sea', layer: layer_Sea_4},
+            {label: '<img src="legend/Land_3.png" /> Land', layer: layer_Land_3},
+            {label: '<img src="legend/Avgyearlyincome_2.png" /> Avg yearly income', layer: layer_Avgyearlyincome_2},
+            {label: 'Foreign language speakers<br /><table><tr><td style="text-align: center;"><img src="legend/Foreignlanguagespeakers_1_03460.png" /></td><td>0 - 346</td></tr><tr><td style="text-align: center;"><img src="legend/Foreignlanguagespeakers_1_3478781.png" /></td><td>347 - 878</td></tr><tr><td style="text-align: center;"><img src="legend/Foreignlanguagespeakers_1_87917862.png" /></td><td>879 - 1786</td></tr><tr><td style="text-align: center;"><img src="legend/Foreignlanguagespeakers_1_178735213.png" /></td><td>1787 - 3521</td></tr><tr><td style="text-align: center;"><img src="legend/Foreignlanguagespeakers_1_352268804.png" /></td><td>3522 - 6880</td></tr></table>', layer: layer_Foreignlanguagespeakers_1},
+            {label: '<img src="legend/Land_0.png" /> Land', layer: layer_Land_0},]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            //namedToggle: true,
+            //selectorBack: false,
+            //closedSymbol: '&#8862; &#x1f5c0;',
+            //openedSymbol: '&#8863; &#x1f5c1;',
+            //collapseAll: 'Collapse all',
+            //expandAll: 'Expand all',
+            collapsed: false, 
+        });
+        lay.addTo(map);
+		document.addEventListener("DOMContentLoaded", function() {
+            // set new Layers List height which considers toggle icon
+            function newLayersListHeight() {
+                var layerScrollbarElement = document.querySelector('.leaflet-control-layers-scrollbar');
+                if (layerScrollbarElement) {
+                    var layersListElement = document.querySelector('.leaflet-control-layers-list');
+                    var originalHeight = layersListElement.style.height 
+                        || window.getComputedStyle(layersListElement).height;
+                    var newHeight = parseFloat(originalHeight) - 50;
+                    layersListElement.style.height = newHeight + 'px';
+                }
+            }
+            var isLayersListExpanded = true;
+            var controlLayersElement = document.querySelector('.leaflet-control-layers');
+            var toggleLayerControl = document.querySelector('.leaflet-control-layers-toggle');
+            // toggle Collapsed/Expanded and apply new Layers List height
+            toggleLayerControl.addEventListener('click', function() {
+                if (isLayersListExpanded) {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                } else {
+                    controlLayersElement.classList.add('leaflet-control-layers-expanded');
+                }
+                isLayersListExpanded = !isLayersListExpanded;
+                newLayersListHeight()
+            });	
+			// apply new Layers List height if toggle layerstree
+			if (controlLayersElement) {
+				controlLayersElement.addEventListener('click', function(event) {
+					var toggleLayerHeaderPointer = event.target.closest('.leaflet-layerstree-header-pointer span');
+					if (toggleLayerHeaderPointer) {
+						newLayersListHeight();
+					}
+				});
+			}
+            // Collapsed/Expanded at Start to apply new height
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            // Collapsed touch/small screen
+            var isSmallScreen = window.innerWidth < 650;
+            if (isSmallScreen) {
+                setTimeout(function() {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                    isLayersListExpanded = !isLayersListExpanded;
+                }, 500);
+            }  
+        });       
+        map.addControl(new L.Control.Search({
+            layer: layer_vier_kiel_1,
+            initial: false,
+            hideMarkerOnCollapse: true,
+            propertyName: 'nimi'}));
+        if (typeof url === 'undefined') {
+            document.getElementsByClassName('search-button')[0].className += ' fa fa-binoculars';
+        } else {
+            document.getElementsByClassName('search-button')[1].className += ' fa fa-binoculars';
+        }
+        var mapDiv = document.getElementById('map');
+        var row = document.createElement('div');
+        row.className="row";
+        row.id="all";
+        row.style.height = "100%";
+        var col1 = document.createElement('div');
+        col1.className="col9";
+        col1.id = "mapWindow";
+        col1.style.height = "99%";
+        col1.style.width = "80%";
+        col1.style.display = "inline-block";
+        var col2 = document.createElement('div');
+        col2.className="col3";
+        col2.id = "menu";
+        col2.style.display = "inline-block";
+        mapDiv.parentNode.insertBefore(row, mapDiv);
+        document.getElementById("all").appendChild(col1);
+        document.getElementById("all").appendChild(col2);
+        col1.appendChild(mapDiv)
+        var Filters = {"vr_kiel_vi": "int","tp_k": "int","nimi": "str"};
+        function filterFunc() {
+          map.eachLayer(function(lyr){
+          if ("options" in lyr && "dataVar" in lyr["options"]){
+            features = this[lyr["options"]["dataVar"]].features.slice(0);
+            try{
+              for (key in Filters){
+                keyS = key.replace(/[^a-zA-Z0-9_]/g, "")
+                if (Filters[key] == "str" || Filters[key] == "bool"){
+                  var selection = [];
+                  var options = document.getElementById("sel_" + keyS).options
+                  for (var i=0; i < options.length; i++) {
+                    if (options[i].selected) selection.push(options[i].value);
+                  }
+                    try{
+                      if (key in features[0].properties){
+                        for (i = features.length - 1;
+                          i >= 0; --i){
+                          if (selection.indexOf(
+                          features[i].properties[key])<0
+                          && selection.length>0) {
+                          features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                  }
+                }
+                if (Filters[key] == "int"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (parseInt(features[i].properties[key])
+                          < sliderVals[0]
+                          || parseInt(features[i].properties[key])
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "real"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (features[i].properties[key]
+                          < sliderVals[0]
+                          || features[i].properties[key]
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "date"
+                  || Filters[key] == "datetime"
+                  || Filters[key] == "time"){
+                  try{
+                    if (key in features[0].properties){
+                      HTMLkey = key.replace(/[&\/\\#,+()$~%.'":*?<>{} ]/g, '');
+                      startdate = document.getElementById("dat_" +
+                        HTMLkey + "_date1").value.replace(" ", "T");
+                      enddate = document.getElementById("dat_" +
+                        HTMLkey + "_date2").value.replace(" ", "T");
+                      for (i = features.length - 1; i >= 0; --i){
+                        if (features[i].properties[key] < startdate
+                          || features[i].properties[key] > enddate){
+                          features.splice(i,1);
+                        }
+                      }
+                    }
+                  } catch(err){
+                  }
+                }
+              }
+            } catch(err){
+            }
+          this[lyr["options"]["layerName"]].clearLayers();
+          this[lyr["options"]["layerName"]].addData(features);
+          }
+          })
+        }
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_vr_kiel_vi = document.createElement("div");
+            div_vr_kiel_vi.id = "div_vr_kiel_vi";
+            div_vr_kiel_vi.className = "slider";
+            document.getElementById("menu").appendChild(div_vr_kiel_vi);
+            var lab_vr_kiel_vi = document.createElement('div');
+            lab_vr_kiel_vi.innerHTML  = 'vr_kiel_vi: <span id="val_vr_kiel_vi"></span>';
+            lab_vr_kiel_vi.className = 'filterlabel';
+            document.getElementById("menu").appendChild(lab_vr_kiel_vi);
+            var reset_vr_kiel_vi = document.createElement('div');
+            reset_vr_kiel_vi.innerHTML = 'clear filter';
+            reset_vr_kiel_vi.className = 'filterlabel';
+            lab_vr_kiel_vi.className = 'filterlabel';
+            reset_vr_kiel_vi.onclick = function() {
+                sel_vr_kiel_vi.noUiSlider.reset();
+            };
+            document.getElementById("menu").appendChild(reset_vr_kiel_vi);
+            var sel_vr_kiel_vi = document.getElementById('div_vr_kiel_vi');
+            noUiSlider.create(sel_vr_kiel_vi, {
+                connect: true,
+                start: [NULL, 6880],
+                step: 1,
+                format: wNumb({
+                    decimals: 0,
+                    }),
+                range: {
+                min: NULL,
+                max: 6880
+                }
+            });
+            sel_vr_kiel_vi.noUiSlider.on('update', function (values) {
+            filterVals =[];
+            for (value in values){
+            filterVals.push(parseInt(value))
+            }
+            val_vr_kiel_vi = document.getElementById('val_vr_kiel_vi');
+            val_vr_kiel_vi.innerHTML = values.join(' - ');
+                filterFunc()
+            });
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_tp_k = document.createElement("div");
+            div_tp_k.id = "div_tp_k";
+            div_tp_k.className = "slider";
+            document.getElementById("menu").appendChild(div_tp_k);
+            var lab_tp_k = document.createElement('div');
+            lab_tp_k.innerHTML  = 'tp_k: <span id="val_tp_k"></span>';
+            lab_tp_k.className = 'filterlabel';
+            document.getElementById("menu").appendChild(lab_tp_k);
+            var reset_tp_k = document.createElement('div');
+            reset_tp_k.innerHTML = 'clear filter';
+            reset_tp_k.className = 'filterlabel';
+            lab_tp_k.className = 'filterlabel';
+            reset_tp_k.onclick = function() {
+                sel_tp_k.noUiSlider.reset();
+            };
+            document.getElementById("menu").appendChild(reset_tp_k);
+            var sel_tp_k = document.getElementById('div_tp_k');
+            noUiSlider.create(sel_tp_k, {
+                connect: true,
+                start: [0, 9205],
+                step: 1,
+                format: wNumb({
+                    decimals: 0,
+                    }),
+                range: {
+                min: 0,
+                max: 9205
+                }
+            });
+            sel_tp_k.noUiSlider.on('update', function (values) {
+            filterVals =[];
+            for (value in values){
+            filterVals.push(parseInt(value))
+            }
+            val_tp_k = document.getElementById('val_tp_k');
+            val_tp_k.innerHTML = values.join(' - ');
+                filterFunc()
+            });
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_nimi = document.createElement('div');
+            div_nimi.id = "div_nimi";
+            div_nimi.className= "filterselect";
+            document.getElementById("menu").appendChild(div_nimi);
+            sel_nimi = document.createElement('select');
+            sel_nimi.multiple = true;
+            sel_nimi.size = 10;
+            sel_nimi.id = "sel_nimi";
+            var nimi_options_str = "<option value='' unselected></option>";
+            sel_nimi.onchange = function(){filterFunc()};
+            nimi_options_str  += '<option value="Ala-Malmi">Ala-Malmi</option>';
+            nimi_options_str  += '<option value="Alppikylä">Alppikylä</option>';
+            nimi_options_str  += '<option value="Alppila">Alppila</option>';
+            nimi_options_str  += '<option value="Arabianranta">Arabianranta</option>';
+            nimi_options_str  += '<option value="Aurinkolahti">Aurinkolahti</option>';
+            nimi_options_str  += '<option value="Eira">Eira</option>';
+            nimi_options_str  += '<option value="Etelä-Haaga">Etelä-Haaga</option>';
+            nimi_options_str  += '<option value="Etu-Töölö">Etu-Töölö</option>';
+            nimi_options_str  += '<option value="Hakuninmaa">Hakuninmaa</option>';
+            nimi_options_str  += '<option value="Hanasaari">Hanasaari</option>';
+            nimi_options_str  += '<option value="Harju">Harju</option>';
+            nimi_options_str  += '<option value="Heikinlaakso">Heikinlaakso</option>';
+            nimi_options_str  += '<option value="Hermanninmäki">Hermanninmäki</option>';
+            nimi_options_str  += '<option value="Hermanninranta">Hermanninranta</option>';
+            nimi_options_str  += '<option value="Hernesaari">Hernesaari</option>';
+            nimi_options_str  += '<option value="Herttoniemen yritysalue">Herttoniemen yritysalue</option>';
+            nimi_options_str  += '<option value="Herttoniemenranta">Herttoniemenranta</option>';
+            nimi_options_str  += '<option value="Hevossalmi">Hevossalmi</option>';
+            nimi_options_str  += '<option value="Honkasuo">Honkasuo</option>';
+            nimi_options_str  += '<option value="Itä-Pakila">Itä-Pakila</option>';
+            nimi_options_str  += '<option value="Itä-Pasila">Itä-Pasila</option>';
+            nimi_options_str  += '<option value="Itäkeskus">Itäkeskus</option>';
+            nimi_options_str  += '<option value="Jakomäki">Jakomäki</option>';
+            nimi_options_str  += '<option value="Jollas">Jollas</option>';
+            nimi_options_str  += '<option value="Jätkäsaari">Jätkäsaari</option>';
+            nimi_options_str  += '<option value="Kaartinkaupunki">Kaartinkaupunki</option>';
+            nimi_options_str  += '<option value="Kaivopuisto">Kaivopuisto</option>';
+            nimi_options_str  += '<option value="Kalasatama">Kalasatama</option>';
+            nimi_options_str  += '<option value="Kallahti">Kallahti</option>';
+            nimi_options_str  += '<option value="Kamppi">Kamppi</option>';
+            nimi_options_str  += '<option value="Kannelmäki">Kannelmäki</option>';
+            nimi_options_str  += '<option value="Karhusaari">Karhusaari</option>';
+            nimi_options_str  += '<option value="Katajanokka">Katajanokka</option>';
+            nimi_options_str  += '<option value="Keski-Pasila">Keski-Pasila</option>';
+            nimi_options_str  += '<option value="Keski-Vuosaari">Keski-Vuosaari</option>';
+            nimi_options_str  += '<option value="Kivihaka">Kivihaka</option>';
+            nimi_options_str  += '<option value="Kivikko">Kivikko</option>';
+            nimi_options_str  += '<option value="Kluuvi">Kluuvi</option>';
+            nimi_options_str  += '<option value="Koivusaari">Koivusaari</option>';
+            nimi_options_str  += '<option value="Konala">Konala</option>';
+            nimi_options_str  += '<option value="Kontula">Kontula</option>';
+            nimi_options_str  += '<option value="Koskela">Koskela</option>';
+            nimi_options_str  += '<option value="Kotkavuori">Kotkavuori</option>';
+            nimi_options_str  += '<option value="Kruununhaka">Kruununhaka</option>';
+            nimi_options_str  += '<option value="Kruunuvuorenranta">Kruunuvuorenranta</option>';
+            nimi_options_str  += '<option value="Kulosaari">Kulosaari</option>';
+            nimi_options_str  += '<option value="Kumpula">Kumpula</option>';
+            nimi_options_str  += '<option value="Kuninkaantammi">Kuninkaantammi</option>';
+            nimi_options_str  += '<option value="Kurkimäki">Kurkimäki</option>';
+            nimi_options_str  += '<option value="Kuusisaari">Kuusisaari</option>';
+            nimi_options_str  += '<option value="Kyläsaari">Kyläsaari</option>';
+            nimi_options_str  += '<option value="Käpylä">Käpylä</option>';
+            nimi_options_str  += '<option value="Laakso">Laakso</option>';
+            nimi_options_str  += '<option value="Landbo">Landbo</option>';
+            nimi_options_str  += '<option value="Lapinlahti">Lapinlahti</option>';
+            nimi_options_str  += '<option value="Lassila">Lassila</option>';
+            nimi_options_str  += '<option value="Latokartano">Latokartano</option>';
+            nimi_options_str  += '<option value="Lehtisaari">Lehtisaari</option>';
+            nimi_options_str  += '<option value="Linjat">Linjat</option>';
+            nimi_options_str  += '<option value="Länsi-Herttoniemi">Länsi-Herttoniemi</option>';
+            nimi_options_str  += '<option value="Länsi-Pakila">Länsi-Pakila</option>';
+            nimi_options_str  += '<option value="Länsi-Pasila">Länsi-Pasila</option>';
+            nimi_options_str  += '<option value="Länsisaaret">Länsisaaret</option>';
+            nimi_options_str  += '<option value="Malmin lentokenttä">Malmin lentokenttä</option>';
+            nimi_options_str  += '<option value="Malminkartano">Malminkartano</option>';
+            nimi_options_str  += '<option value="Marjaniemi">Marjaniemi</option>';
+            nimi_options_str  += '<option value="Marttila">Marttila</option>';
+            nimi_options_str  += '<option value="Maunula">Maunula</option>';
+            nimi_options_str  += '<option value="Maunulanpuisto">Maunulanpuisto</option>';
+            nimi_options_str  += '<option value="Maununneva">Maununneva</option>';
+            nimi_options_str  += '<option value="Meilahti">Meilahti</option>';
+            nimi_options_str  += '<option value="Mellunmäki">Mellunmäki</option>';
+            nimi_options_str  += '<option value="Meri-Rastila">Meri-Rastila</option>';
+            nimi_options_str  += '<option value="Metsälä">Metsälä</option>';
+            nimi_options_str  += '<option value="Munkkivuori">Munkkivuori</option>';
+            nimi_options_str  += '<option value="Mustavuori">Mustavuori</option>';
+            nimi_options_str  += '<option value="Myllykallio">Myllykallio</option>';
+            nimi_options_str  += '<option value="Myllypuro">Myllypuro</option>';
+            nimi_options_str  += '<option value="Niemenmäki">Niemenmäki</option>';
+            nimi_options_str  += '<option value="Niinisaari">Niinisaari</option>';
+            nimi_options_str  += '<option value="Pajamäki">Pajamäki</option>';
+            nimi_options_str  += '<option value="Paloheinä">Paloheinä</option>';
+            nimi_options_str  += '<option value="Patola">Patola</option>';
+            nimi_options_str  += '<option value="Pihlajamäki">Pihlajamäki</option>';
+            nimi_options_str  += '<option value="Pihlajisto">Pihlajisto</option>';
+            nimi_options_str  += '<option value="Pikku Huopalahti">Pikku Huopalahti</option>';
+            nimi_options_str  += '<option value="Pirkkola">Pirkkola</option>';
+            nimi_options_str  += '<option value="Pitäjänmäen yritysalue">Pitäjänmäen yritysalue</option>';
+            nimi_options_str  += '<option value="Pohjois-Haaga">Pohjois-Haaga</option>';
+            nimi_options_str  += '<option value="Pohjois-Pasila">Pohjois-Pasila</option>';
+            nimi_options_str  += '<option value="Puistola">Puistola</option>';
+            nimi_options_str  += '<option value="Pukinmäki">Pukinmäki</option>';
+            nimi_options_str  += '<option value="Punavuori">Punavuori</option>';
+            nimi_options_str  += '<option value="Puotila">Puotila</option>';
+            nimi_options_str  += '<option value="Puotinharju">Puotinharju</option>';
+            nimi_options_str  += '<option value="Puroniitty">Puroniitty</option>';
+            nimi_options_str  += '<option value="Rastila">Rastila</option>';
+            nimi_options_str  += '<option value="Reimarla">Reimarla</option>';
+            nimi_options_str  += '<option value="Roihuvuori">Roihuvuori</option>';
+            nimi_options_str  += '<option value="Ruoholahti">Ruoholahti</option>';
+            nimi_options_str  += '<option value="Salmenkallio">Salmenkallio</option>';
+            nimi_options_str  += '<option value="Santahamina">Santahamina</option>';
+            nimi_options_str  += '<option value="Siltamäki">Siltamäki</option>';
+            nimi_options_str  += '<option value="Siltasaari">Siltasaari</option>';
+            nimi_options_str  += '<option value="Sompasaari">Sompasaari</option>';
+            nimi_options_str  += '<option value="Suomenlinna">Suomenlinna</option>';
+            nimi_options_str  += '<option value="Taka-Töölö">Taka-Töölö</option>';
+            nimi_options_str  += '<option value="Tali">Tali</option>';
+            nimi_options_str  += '<option value="Talinranta">Talinranta</option>';
+            nimi_options_str  += '<option value="Talosaari">Talosaari</option>';
+            nimi_options_str  += '<option value="Tammisalo">Tammisalo</option>';
+            nimi_options_str  += '<option value="Tapanila">Tapanila</option>';
+            nimi_options_str  += '<option value="Tapaninvainio">Tapaninvainio</option>';
+            nimi_options_str  += '<option value="Tapulikaupunki">Tapulikaupunki</option>';
+            nimi_options_str  += '<option value="Torkkelinmäki">Torkkelinmäki</option>';
+            nimi_options_str  += '<option value="Torpparinmäki">Torpparinmäki</option>';
+            nimi_options_str  += '<option value="Toukola">Toukola</option>';
+            nimi_options_str  += '<option value="Tullisaari">Tullisaari</option>';
+            nimi_options_str  += '<option value="Tuomarinkartano">Tuomarinkartano</option>';
+            nimi_options_str  += '<option value="Töyrynummi">Töyrynummi</option>';
+            nimi_options_str  += '<option value="Ullanlinna">Ullanlinna</option>';
+            nimi_options_str  += '<option value="Vallila">Vallila</option>';
+            nimi_options_str  += '<option value="Vanha Munkkiniemi">Vanha Munkkiniemi</option>';
+            nimi_options_str  += '<option value="Vanha Ruskeasuo">Vanha Ruskeasuo</option>';
+            nimi_options_str  += '<option value="Vanhakaupunki">Vanhakaupunki</option>';
+            nimi_options_str  += '<option value="Vartioharju">Vartioharju</option>';
+            nimi_options_str  += '<option value="Vattuniemi">Vattuniemi</option>';
+            nimi_options_str  += '<option value="Veräjälaakso">Veräjälaakso</option>';
+            nimi_options_str  += '<option value="Veräjämäki">Veräjämäki</option>';
+            nimi_options_str  += '<option value="Vesala">Vesala</option>';
+            nimi_options_str  += '<option value="Viikin tiedepuisto">Viikin tiedepuisto</option>';
+            nimi_options_str  += '<option value="Viikinmäki">Viikinmäki</option>';
+            nimi_options_str  += '<option value="Viikinranta">Viikinranta</option>';
+            nimi_options_str  += '<option value="Vilhonvuori">Vilhonvuori</option>';
+            nimi_options_str  += '<option value="Villinki">Villinki</option>';
+            nimi_options_str  += '<option value="Yliskylä">Yliskylä</option>';
+            nimi_options_str  += '<option value="Ylä-Malmi">Ylä-Malmi</option>';
+            nimi_options_str  += '<option value="Östersundom">Östersundom</option>';
+            sel_nimi.innerHTML = nimi_options_str;
+            div_nimi.appendChild(sel_nimi);
+            var lab_nimi = document.createElement('div');
+            lab_nimi.innerHTML = 'nimi';
+            lab_nimi.className = 'filterlabel';
+            div_nimi.appendChild(lab_nimi);
+            var reset_nimi = document.createElement('div');
+            reset_nimi.innerHTML = 'clear filter';
+            reset_nimi.className = 'filterlabel';
+            reset_nimi.onclick = function() {
+                var options = document.getElementById("sel_nimi").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_nimi.appendChild(reset_nimi);
+        </script>
+        <script src='https://kartta.hel.fi/ws/geoserver/avoindata/wfs?SERVICE=WFS&VERSION=1.0.0&REQUEST=GetFeature&TYPENAME=avoindata:Maavesi_manner&SRSNAME=EPSG:4326&outputFormat=text%2Fjavascript&format_options=callback%3AgetLand_0Json'></script>
+        <script src='https://kartta.hel.fi/ws/geoserver/avoindata/wfs?SERVICE=WFS&VERSION=1.0.0&REQUEST=GetFeature&TYPENAME=avoindata:Aluesarjat_avainluvut_2024&SRSNAME=EPSG:4326&outputFormat=text%2Fjavascript&format_options=callback%3AgetForeignlanguagespeakers_1Json'></script>
+        <script src='https://kartta.hel.fi/ws/geoserver/avoindata/wfs?SERVICE=WFS&VERSION=1.0.0&REQUEST=GetFeature&TYPENAME=avoindata:Maavesi_maa_alueet_yleistetty&SRSNAME=EPSG:4326&outputFormat=text%2Fjavascript&format_options=callback%3AgetLand_3Json'></script>
+        <script src='https://kartta.hel.fi/ws/geoserver/avoindata/wfs?SERVICE=WFS&VERSION=1.0.0&REQUEST=GetFeature&TYPENAME=avoindata:Maavesi_merialue&SRSNAME=EPSG:4326&outputFormat=text%2Fjavascript&format_options=callback%3AgetSea_4Json'></script>
+        <script src='https://kartta.hel.fi/ws/geoserver/avoindata/wfs?SERVICE=WFS&VERSION=1.0.0&REQUEST=GetFeature&TYPENAME=avoindata:Maavesi_muut_vesialueet&SRSNAME=EPSG:4326&outputFormat=text%2Fjavascript&format_options=callback%3AgetWater_5Json'></script>        
+    </body>
+</html>
